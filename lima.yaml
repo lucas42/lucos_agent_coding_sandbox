@@ -252,9 +252,9 @@ provision:
 
       # Export ANDROID_HOME and add SDK tools to PATH for all users
       cat > /etc/profile.d/android-sdk.sh << 'ANDROID_EOF'
-export ANDROID_HOME="/opt/android-sdk"
-export PATH="$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools"
-ANDROID_EOF
+      export ANDROID_HOME="/opt/android-sdk"
+      export PATH="$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools"
+      ANDROID_EOF
       chmod +x /etc/profile.d/android-sdk.sh
 
       # Install PHP 8.4 + Composer for testing PHP projects (e.g. lucos_media_metadata_manager).
@@ -281,8 +281,8 @@ ANDROID_EOF
         curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
           | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
         chmod a+r /etc/apt/keyrings/docker.gpg
-        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
-https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+        DOCKER_CODENAME=$(. /etc/os-release && echo "$VERSION_CODENAME")
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu ${DOCKER_CODENAME} stable" \
           | tee /etc/apt/sources.list.d/docker.list > /dev/null
         apt-get update -q
         apt-get install -y -q \
@@ -295,8 +295,9 @@ https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_C
       fi
 
       # Add the VM user to the docker group so docker commands work without sudo.
-      # Lima exposes the primary user as {{.User}}; we use the shell variable directly.
-      LIMA_USER=$(id -nu 1000 2>/dev/null || echo "")
+      # Lima substitutes the primary user's name for the {{.User}} template variable.
+      # (Don't look up UID 1000: Lima mirrors the host UID, which is 501 on macOS.)
+      LIMA_USER="{{.User}}"
       if [ -n "$LIMA_USER" ] && ! id -nG "$LIMA_USER" | grep -qw docker; then
         usermod -aG docker "$LIMA_USER"
       fi
@@ -392,8 +393,6 @@ https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_C
                 - 8.8.4.4
       NETPLAN_EOF
       chmod 600 /etc/netplan/99-dns-override.yaml
-      # Strip the leading indentation introduced by the YAML heredoc context.
-      sed -i 's/^      //' /etc/netplan/99-dns-override.yaml
 
       # Set the Lima host gateway as the global DNS fallback.
       # We do NOT hardcode the IP — Lima updates /etc/hosts with the current
@@ -418,8 +417,6 @@ https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_C
       printf '[Resolve]\nDNS=%s\n' "$LIMA_HOST_IP" > /etc/systemd/resolved.conf.d/10-no-dhcp-dns.conf
       echo "update-dns-from-lima-host: set DNS to $LIMA_HOST_IP"
       UPDATEDNS_EOF
-      # Strip the leading indentation.
-      sed -i 's/^      //' /usr/local/sbin/update-dns-from-lima-host.sh
       chmod 755 /usr/local/sbin/update-dns-from-lima-host.sh
 
       # Create a systemd unit that runs the script before systemd-resolved starts.
@@ -438,8 +435,6 @@ https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_C
       [Install]
       WantedBy=sysinit.target
       UNIT_EOF
-      # Strip the leading indentation.
-      sed -i 's/^      //' /etc/systemd/system/update-dns-from-lima-host.service
 
       systemctl daemon-reload
       systemctl enable update-dns-from-lima-host.service
@@ -492,7 +487,8 @@ https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_C
       # auto-update mechanism can write to the install directory without
       # permission errors. The prefix is ~/.npm-global, and its bin directory
       # is added to PATH in ~/.profile.
-      if ! command -v claude &>/dev/null; then
+      # (Check the file directly: ~/.npm-global/bin isn't on PATH in provision scripts.)
+      if [ ! -x "$HOME/.npm-global/bin/claude" ]; then
         mkdir -p "$HOME/.npm-global"
         npm config set prefix "$HOME/.npm-global"
         npm install -g @anthropic-ai/claude-code
@@ -568,15 +564,15 @@ https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_C
       # LUCOS_ARCHITECT_AITHNE_CLIENT_SECRET is sourced from lucos_agent/.env above.
       if [ ! -f "$HOME/sandboxes/.mcp.json" ]; then
         cat > "$HOME/sandboxes/.mcp.json" <<MCPEOF
-{
-  "mcpServers": {
-    "arachne": {
-      "type": "stdio",
-      "command": "$HOME/sandboxes/lucos_agent/arachne-mcp-proxy"
-    }
-  }
-}
-MCPEOF
+      {
+        "mcpServers": {
+          "arachne": {
+            "type": "stdio",
+            "command": "$HOME/sandboxes/lucos_agent/arachne-mcp-proxy"
+          }
+        }
+      }
+      MCPEOF
       fi
 
       # Seed enabledMcpjsonServers in ~/.claude.json so the arachne MCP server
@@ -586,32 +582,32 @@ MCPEOF
       # per-project. We handle both: file-absent (create minimal seed) and
       # file-present (merge in, preserving all existing fields).
       python3 - << 'PYEOF'
-import json, os
+      import json, os
 
-claude_json_path = os.path.expanduser('~/.claude.json')
-sandboxes_key = os.path.expanduser('~/sandboxes')
+      claude_json_path = os.path.expanduser('~/.claude.json')
+      sandboxes_key = os.path.expanduser('~/sandboxes')
 
-try:
-    with open(claude_json_path, 'r') as f:
-        data = json.load(f)
-except FileNotFoundError:
-    data = {}
-except json.JSONDecodeError:
-    print('Warning: ~/.claude.json is malformed — starting fresh (prior interrupted write?)')
-    data = {}
+      try:
+          with open(claude_json_path, 'r') as f:
+              data = json.load(f)
+      except FileNotFoundError:
+          data = {}
+      except json.JSONDecodeError:
+          print('Warning: ~/.claude.json is malformed — starting fresh (prior interrupted write?)')
+          data = {}
 
-data.setdefault('projects', {}).setdefault(sandboxes_key, {})
-proj = data['projects'][sandboxes_key]
-proj.setdefault('enabledMcpjsonServers', [])
+      data.setdefault('projects', {}).setdefault(sandboxes_key, {})
+      proj = data['projects'][sandboxes_key]
+      proj.setdefault('enabledMcpjsonServers', [])
 
-if 'arachne' not in proj['enabledMcpjsonServers']:
-    proj['enabledMcpjsonServers'].append('arachne')
-    with open(claude_json_path, 'w') as f:
-        json.dump(data, f, indent=2)
-    print('Added arachne to enabledMcpjsonServers in ~/.claude.json')
-else:
-    print('arachne already in enabledMcpjsonServers, no change needed')
-PYEOF
+      if 'arachne' not in proj['enabledMcpjsonServers']:
+          proj['enabledMcpjsonServers'].append('arachne')
+          with open(claude_json_path, 'w') as f:
+              json.dump(data, f, indent=2)
+          print('Added arachne to enabledMcpjsonServers in ~/.claude.json')
+      else:
+          print('arachne already in enabledMcpjsonServers, no change needed')
+      PYEOF
 
       # Install Erlang/OTP 29 via kerl (built from source).
       # kerl lives in ~/.local/bin; the OTP installation goes to ~/.kerl/installs/otp29.
