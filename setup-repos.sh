@@ -67,6 +67,8 @@ else
         echo "    User git"
         echo "    IdentityFile ~/.ssh/id_ed25519_lucos_agent"
         echo "    IdentitiesOnly yes"
+        echo "    ServerAliveInterval 60"
+        echo "    ServerAliveCountMax 3"
     } >> "$SSH_CONFIG"
     chmod 600 "$SSH_CONFIG"
     echo "SSH config updated."

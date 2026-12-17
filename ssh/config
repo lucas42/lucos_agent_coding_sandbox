@@ -10,6 +10,8 @@ Host github.com
     User git
     IdentityFile ~/.ssh/id_ed25519_lucos_agent
     IdentitiesOnly yes
+    ServerAliveInterval 60
+    ServerAliveCountMax 3
 
 Host *.s.l42.eu
     User lucos-agent
