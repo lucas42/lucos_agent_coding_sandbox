@@ -201,6 +201,20 @@ provision:
         chmod +x /etc/profile.d/go.sh
       fi
 
+      # Install Rust from the official standalone tarball, pinned to the version lucos_configy's CI tests with.
+      RUST_VERSION="1.90.0"
+      if ! /usr/local/bin/rustc --version 2>/dev/null | grep -q "^rustc ${RUST_VERSION} "; then
+        RUST_TRIPLE="$(uname -m)-unknown-linux-gnu"
+        RUST_DIST="rust-${RUST_VERSION}-${RUST_TRIPLE}"
+        RUST_TMP=$(mktemp -d)
+        curl -fsSL "https://static.rust-lang.org/dist/${RUST_DIST}.tar.xz" -o "${RUST_TMP}/${RUST_DIST}.tar.xz"
+        curl -fsSL "https://static.rust-lang.org/dist/${RUST_DIST}.tar.xz.sha256" -o "${RUST_TMP}/${RUST_DIST}.tar.xz.sha256"
+        (cd "${RUST_TMP}" && sha256sum -c "${RUST_DIST}.tar.xz.sha256")
+        tar -C "${RUST_TMP}" -xJf "${RUST_TMP}/${RUST_DIST}.tar.xz"
+        "${RUST_TMP}/${RUST_DIST}/install.sh" --prefix=/usr/local --components="rustc,cargo,rust-std-${RUST_TRIPLE}"
+        rm -rf "${RUST_TMP}"
+      fi
+
       # Install JDK 17 (required by Gradle and Android build tools).
       # openjdk-17-jdk is available in Ubuntu 24.04's standard repos and is the
       # minimum version required by current Android Gradle Plugin.
